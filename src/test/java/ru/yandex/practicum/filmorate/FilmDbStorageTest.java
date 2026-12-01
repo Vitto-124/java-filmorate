@@ -13,10 +13,7 @@ import ru.yandex.practicum.filmorate.model.Mpa;
 import ru.yandex.practicum.filmorate.storage.FilmDbStorage;
 
 import java.time.LocalDate;
-import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -158,5 +155,75 @@ class FilmDbStorageTest {
                 .isPresent()
                 .get()
                 .satisfies(f -> assertThat(f.getLikes()).containsExactly(100L));
+    }
+
+    @Test
+    void testAddAndRemoveLike() {
+        Film film = new Film();
+        film.setName("Матрица");
+        film.setDescription("Киберпанк");
+        film.setReleaseDate(LocalDate.of(1999, 3, 31));
+        film.setDuration(136);
+        Film createdFilm = filmStorage.create(film);
+
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, login, name, birthday) VALUES (?, ?, ?, ?, ?)",
+                201L, "u201@example.com", "u201", "User 201", LocalDate.of(1994, 4, 1)
+        );
+
+        filmStorage.addLike(createdFilm.getId(), 201L);
+        assertThat(filmStorage.findById(createdFilm.getId()))
+                .isPresent()
+                .get()
+                .satisfies(f -> assertThat(f.getLikes()).containsExactly(201L));
+
+        filmStorage.removeLike(createdFilm.getId(), 201L);
+        assertThat(filmStorage.findById(createdFilm.getId()))
+                .isPresent()
+                .get()
+                .satisfies(f -> assertThat(f.getLikes()).isEmpty());
+    }
+
+    @Test
+    void testGetPopularFilms() {
+        Film f1 = new Film();
+        f1.setName("Фильм А");
+        f1.setDescription("Описание А");
+        f1.setReleaseDate(LocalDate.of(2001, 1, 1));
+        f1.setDuration(100);
+        Film created1 = filmStorage.create(f1);
+
+        Film f2 = new Film();
+        f2.setName("Фильм Б");
+        f2.setDescription("Описание Б");
+        f2.setReleaseDate(LocalDate.of(2002, 1, 1));
+        f2.setDuration(110);
+        Film created2 = filmStorage.create(f2);
+
+        Film f3 = new Film();
+        f3.setName("Фильм В");
+        f3.setDescription("Описание В");
+        f3.setReleaseDate(LocalDate.of(2003, 1, 1));
+        f3.setDuration(120);
+        Film created3 = filmStorage.create(f3);
+
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, login, name, birthday) VALUES (?, ?, ?, ?, ?)",
+                301L, "u301@example.com", "u301", "User 301", LocalDate.of(1990, 1, 1)
+        );
+        jdbcTemplate.update(
+                "INSERT INTO users (id, email, login, name, birthday) VALUES (?, ?, ?, ?, ?)",
+                302L, "u302@example.com", "u302", "User 302", LocalDate.of(1991, 1, 1)
+        );
+
+        // created2 получает 2 лайка, created3 — 1 лайк, created1 — 0 лайков
+        filmStorage.addLike(created2.getId(), 301L);
+        filmStorage.addLike(created2.getId(), 302L);
+        filmStorage.addLike(created3.getId(), 301L);
+
+        List<Film> popularTop2 = filmStorage.getPopularFilms(2);
+        assertThat(popularTop2)
+                .extracting(Film::getId)
+                .containsExactly(created2.getId(), created3.getId());
     }
 }

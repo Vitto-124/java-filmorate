@@ -12,7 +12,3 @@ MERGE INTO genres (id, name) KEY (id) VALUES
     (4, 'Триллер'),
     (5, 'Документальный'),
     (6, 'Боевик');
-
-MERGE INTO friendship_statuses (id, name) KEY (id) VALUES
-    (1, 'UNCONFIRMED'),
-    (2, 'CONFIRMED');

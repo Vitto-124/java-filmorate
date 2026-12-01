@@ -1,3 +1,4 @@
+Markdown
 # Схема базы данных Filmorate
 
 Реляционная схема базы данных для сервиса **Filmorate**, спроектированная с учётом требований нормализации (1NF, 2NF, 3NF) и ключевых сценариев работы приложения.
@@ -15,7 +16,7 @@
 * **`genres`** и **`film_genres`** — справочник жанров и связующая таблица для связи «многие-ко-многим» (у одного фильма может быть несколько жанров без хранения списков в одном столбце).
 * **`film_likes`** — связующая таблица лайков пользователей к фильмам (составной ключ `(film_id, user_id)` исключает дублирование лайка от одного пользователя на один фильм).
 * **`users`** — данные пользователей (`id`, `email`, `login`, `name`, `birthday`).
-* **`friendships`** и **`friendship_statuses`** — связь между пользователями и статус дружбы (неподтверждённая заявка / подтверждённая дружба), вынесенный в справочник статусов.
+* **`friendships`** — таблица односторонней дружбы между пользователями (`user_id`, `friend_id`), где запись означает, что пользователь `user_id` добавил в друзья `friend_id`.
 
 ## Примеры SQL-запросов
 
@@ -31,7 +32,7 @@ FROM users;
 ```
 
 ### 2. Получение всех фильмов с рейтингом MPA и жанрами
-```sql
+```
 SELECT
     f.id,
     f.name,
@@ -48,7 +49,8 @@ GROUP BY f.id, f.name, f.description, f.release_date, f.duration, m.code;
 ```
 
 ### 3. Топ-N наиболее популярных фильмов по количеству лайков
-```sql
+```
+SQL
 SELECT
     f.id,
     f.name,
@@ -62,24 +64,27 @@ LIMIT 10;
 ```
 
 ### 4. Список друзей пользователя
-```sql
+```
+SQL
 SELECT
     u.id,
+    u.email,
     u.login,
     u.name,
-    fs.name AS friendship_status
+    u.birthday
 FROM friendships fr
 JOIN users u ON fr.friend_id = u.id
-JOIN friendship_statuses fs ON fr.status_id = fs.id
-WHERE fr.user_id = 1;
+WHERE fr.user_id = 1; 
 ```
 
 ### 5. Список общих друзей двух пользователей
-```sql
+``` 
 SELECT
     u.id,
+    u.email,
     u.login,
-    u.name
+    u.name,
+    u.birthday
 FROM friendships fr1
 JOIN friendships fr2 ON fr1.friend_id = fr2.friend_id
 JOIN users u ON u.id = fr1.friend_id

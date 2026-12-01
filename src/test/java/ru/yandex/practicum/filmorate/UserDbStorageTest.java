@@ -11,6 +11,7 @@ import ru.yandex.practicum.filmorate.storage.UserDbStorage;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,10 +88,7 @@ class UserDbStorageTest {
         long id2 = userStorage.create(u2).getId();
 
         jdbcTemplate.update(
-                "MERGE INTO friendship_statuses (id, name) KEY (id) VALUES (1, 'UNCONFIRMED')"
-        );
-        jdbcTemplate.update(
-                "INSERT INTO friendships (user_id, friend_id, status_id) VALUES (?, ?, 1)",
+                "INSERT INTO friendships (user_id, friend_id) VALUES (?, ?)",
                 id1,
                 id2
         );
@@ -100,4 +98,63 @@ class UserDbStorageTest {
         assertThat(userStorage.findById(id2)).isPresent().get()
                 .satisfies(u -> assertThat(u.getFriends()).isEmpty());
     }
+
+    @Test
+    void testAddAndRemoveFriend() {
+        User u1 = new User();
+        u1.setEmail("friend1@example.com");
+        u1.setLogin("friend1");
+        u1.setName("Friend 1");
+        u1.setBirthday(LocalDate.of(1992, 3, 3));
+
+        User u2 = new User();
+        u2.setEmail("friend2@example.com");
+        u2.setLogin("friend2");
+        u2.setName("Friend 2");
+        u2.setBirthday(LocalDate.of(1993, 4, 4));
+
+        long id1 = userStorage.create(u1).getId();
+        long id2 = userStorage.create(u2).getId();
+
+        userStorage.addFriend(id1, id2);
+
+        List<User> u1Friends = userStorage.getFriends(id1);
+        assertThat(u1Friends).extracting(User::getId).containsExactly(id2);
+        assertThat(userStorage.getFriends(id2)).isEmpty();
+
+        userStorage.removeFriend(id1, id2);
+        assertThat(userStorage.getFriends(id1)).isEmpty();
+    }
+
+    @Test
+    void testGetCommonFriends() {
+        User u1 = new User();
+        u1.setEmail("common1@example.com");
+        u1.setLogin("common1");
+        u1.setName("Common 1");
+        u1.setBirthday(LocalDate.of(1990, 1, 1));
+
+        User u2 = new User();
+        u2.setEmail("common2@example.com");
+        u2.setLogin("common2");
+        u2.setName("Common 2");
+        u2.setBirthday(LocalDate.of(1990, 1, 2));
+
+        User sharedFriend = new User();
+        sharedFriend.setEmail("shared@example.com");
+        sharedFriend.setLogin("shared");
+        sharedFriend.setName("Shared Friend");
+        sharedFriend.setBirthday(LocalDate.of(1990, 1, 3));
+
+        long id1 = userStorage.create(u1).getId();
+        long id2 = userStorage.create(u2).getId();
+        long sharedId = userStorage.create(sharedFriend).getId();
+
+        userStorage.addFriend(id1, sharedId);
+        userStorage.addFriend(id2, sharedId);
+
+        List<User> common = userStorage.getCommonFriends(id1, id2);
+        assertThat(common).extracting(User::getId).containsExactly(sharedId);
+    }
+
 }

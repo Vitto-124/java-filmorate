@@ -2,10 +2,12 @@ package ru.yandex.practicum.filmorate.storage;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import ru.yandex.practicum.filmorate.exception.NotFoundException;
 import ru.yandex.practicum.filmorate.model.User;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 @Component
 @Slf4j
@@ -43,5 +45,56 @@ public class InMemoryUserStorage implements UserStorage {
 
     private long getNextId() {
         return globalId.incrementAndGet();
+    }
+
+    @Override
+    public void addFriend(Long userId, Long friendId) {
+        User user = findById(userId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        if (user.getFriends() == null) {
+            user.setFriends(new HashSet<>());
+        }
+        user.getFriends().add(friendId);
+    }
+
+    @Override
+    public void removeFriend(Long userId, Long friendId) {
+        User user = findById(userId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        if (user.getFriends() != null) {
+            user.getFriends().remove(friendId);
+        }
+    }
+
+    @Override
+    public List<User> getFriends(Long userId) {
+        User user = findById(userId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        if (user.getFriends() == null || user.getFriends().isEmpty()) {
+            return List.of();
+        }
+        return user.getFriends().stream()
+                .map(this::findById)
+                .flatMap(Optional::stream)
+                .sorted(Comparator.comparingLong(User::getId))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<User> getCommonFriends(Long userId, Long otherUserId) {
+        User user = findById(userId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        User otherUser = findById(otherUserId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + otherUserId + " не найден"));
+
+        Set<Long> userFriends = user.getFriends() != null ? user.getFriends() : Set.of();
+        Set<Long> otherFriends = otherUser.getFriends() != null ? otherUser.getFriends() : Set.of();
+
+        return userFriends.stream()
+                .filter(otherFriends::contains)
+                .map(this::findById)
+                .flatMap(Optional::stream)
+                .sorted(Comparator.comparingLong(User::getId))
+                .collect(Collectors.toList());
     }
 }

@@ -15,13 +15,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 @Component("filmDbStorage")
 @RequiredArgsConstructor
@@ -185,5 +179,97 @@ public class FilmDbStorage implements FilmStorage {
             film.setMpa(mpa);
         }
         return film;
+    }
+
+    @Override
+    public void addLike(Long filmId, Long userId) {
+        String sql = "MERGE INTO film_likes (film_id, user_id) KEY (film_id, user_id) VALUES (?, ?)";
+        jdbcTemplate.update(sql, filmId, userId);
+    }
+
+    @Override
+    public void removeLike(Long filmId, Long userId) {
+        String sql = "DELETE FROM film_likes WHERE film_id = ? AND user_id = ?";
+        jdbcTemplate.update(sql, filmId, userId);
+    }
+
+    @Override
+    public List<Film> getPopularFilms(int count) {
+        String sql = "SELECT f.id, f.name, f.description, f.release_date, f.duration, f.mpa_id, "
+                + "m.code AS mpa_code "
+                + "FROM films f "
+                + "LEFT JOIN mpa_ratings m ON f.mpa_id = m.id "
+                + "LEFT JOIN film_likes fl ON f.id = fl.film_id "
+                + "GROUP BY f.id, f.name, f.description, f.release_date, f.duration, f.mpa_id, m.code "
+                + "ORDER BY COUNT(fl.user_id) DESC, f.id ASC "
+                + "LIMIT ?";
+
+        List<Film> films = jdbcTemplate.query(sql, (rs, rowNum) -> mapRowToFilmWithMpa(rs), count);
+        if (films.isEmpty()) {
+            return films;
+        }
+
+        loadGenresForFilms(films);
+        loadLikesForFilms(films);
+        return films;
+    }
+
+    private Film mapRowToFilmWithMpa(ResultSet rs) throws SQLException {
+        Film film = mapRowToFilm(rs);
+        int mpaId = rs.getInt("mpa_id");
+        if (!rs.wasNull()) {
+            Mpa mpa = new Mpa();
+            mpa.setId(mpaId);
+            mpa.setName(rs.getString("mpa_code"));
+            film.setMpa(mpa);
+        }
+        return film;
+    }
+
+    private void loadGenresForFilms(List<Film> films) {
+        Map<Long, Film> filmsById = new LinkedHashMap<>();
+        for (Film film : films) {
+            film.setGenres(new LinkedHashSet<>());
+            filmsById.put(film.getId(), film);
+        }
+
+        String inSql = String.join(",", Collections.nCopies(filmsById.size(), "?"));
+        String sql = "SELECT fg.film_id, g.id, g.name "
+                + "FROM film_genres fg "
+                + "JOIN genres g ON fg.genre_id = g.id "
+                + "WHERE fg.film_id IN (" + inSql + ") "
+                + "ORDER BY fg.film_id, g.id";
+
+        jdbcTemplate.query(sql, rs -> {
+            long filmId = rs.getLong("film_id");
+            Film film = filmsById.get(filmId);
+            if (film != null) {
+                Genre genre = new Genre();
+                genre.setId(rs.getInt("id"));
+                genre.setName(rs.getString("name"));
+                film.getGenres().add(genre);
+            }
+        }, filmsById.keySet().toArray());
+    }
+
+    private void loadLikesForFilms(List<Film> films) {
+        Map<Long, Film> filmsById = new LinkedHashMap<>();
+        for (Film film : films) {
+            film.setLikes(new HashSet<>());
+            filmsById.put(film.getId(), film);
+        }
+
+        String inSql = String.join(",", Collections.nCopies(filmsById.size(), "?"));
+        String sql = "SELECT film_id, user_id "
+                + "FROM film_likes "
+                + "WHERE film_id IN (" + inSql + ")";
+
+        jdbcTemplate.query(sql, rs -> {
+            long filmId = rs.getLong("film_id");
+            Film film = filmsById.get(filmId);
+            if (film != null) {
+                film.getLikes().add(rs.getLong("user_id"));
+            }
+        }, filmsById.keySet().toArray());
     }
 }
